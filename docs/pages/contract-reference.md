@@ -124,6 +124,9 @@ grant's sponsor. Emits `grant_cancelled`.
 - `get_grant(grant_id) -> Result<Grant, Error>`
 - `get_term(grant_id, term_index) -> Result<Term, Error>` — unattested terms
   read as `Pending`
+- `term_counts(grant_id) -> Result<TermCounts, Error>` — returns
+  `{pending, attested, disputed, released, refunded}` counts for a grant so a
+  client can render progress without pulling the whole timeline
 - `locked_amount(grant_id) -> Result<i128, Error>` — amount still in escrow
 - `get_config() -> Result<Config, Error>` · `next_grant_id() -> u64`
 
