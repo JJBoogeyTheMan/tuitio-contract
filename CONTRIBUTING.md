@@ -21,6 +21,10 @@ python3 scripts/generate_api_reference.py --check
 python3 scripts/verify_wasm_hashes.py --build-source --fetch-onchain
 ```
 
+The `justfile` and `Makefile` wrap the common workflows (`just check` /
+`make check` runs the three checks above plus the wasm build; `just` or
+`make` alone lists every target).
+
 All checks must pass before a PR is reviewable. The last command needs network
 access to Stellar testnet RPC; CI runs it on every pull request.
 
