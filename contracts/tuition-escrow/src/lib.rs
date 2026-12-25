@@ -181,6 +181,8 @@ impl TuitionEscrow {
             .instance()
             .set(&DataKey::NextGrantId, &(grant_id + 1));
         Self::bump_instance(&env);
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(&env, &token_id);
 
         events::GrantCreated {
             grant_id,
@@ -238,6 +240,8 @@ impl TuitionEscrow {
         term.release_after = now + config.dispute_window;
         term.evidence_hash = evidence_hash.clone();
         Self::put_term(&env, grant_id, term_index, &term);
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(&env, &grant.token);
 
         events::TermAttested {
             grant_id,
@@ -280,6 +284,8 @@ impl TuitionEscrow {
         Self::put_term(&env, grant_id, term_index, &term);
         grant.total_released += grant.term_amount;
         Self::advance(&env, grant_id, &mut grant);
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(&env, &grant.token);
 
         events::TermReleased {
             grant_id,
@@ -346,6 +352,8 @@ impl TuitionEscrow {
             Self::put_term(&env, grant_id, term_index, &term);
             grant.total_released += grant.term_amount;
             Self::advance(&env, grant_id, &mut grant);
+            #[cfg(any(test, debug_assertions))]
+            Self::debug_assert_balance_conservation(&env, &grant.token);
 
             events::TermReleased {
                 grant_id,
@@ -381,6 +389,8 @@ impl TuitionEscrow {
 
         term.status = TermStatus::Disputed;
         Self::put_term(&env, grant_id, term_index, &term);
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(&env, &grant.token);
         grant.total_disputed += grant.term_amount;
         Self::put_grant(&env, grant_id, &grant);
 
@@ -435,6 +445,8 @@ impl TuitionEscrow {
         }
         Self::put_term(&env, grant_id, term_index, &term);
         Self::advance(&env, grant_id, &mut grant);
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(&env, &grant.token);
 
         events::DisputeResolved {
             grant_id,
@@ -482,6 +494,8 @@ impl TuitionEscrow {
         let total_refunded = grant.total_refunded;
         let total_disputed = grant.total_disputed;
         Self::put_grant(&env, grant_id, &grant);
+        #[cfg(any(test, debug_assertions))]
+        Self::debug_assert_balance_conservation(&env, &grant.token);
 
         events::GrantCancelled {
             grant_id,
@@ -738,6 +752,46 @@ impl TuitionEscrow {
         env.storage()
             .persistent()
             .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+    }
+
+    #[cfg(any(test, debug_assertions))]
+    fn debug_assert_balance_conservation(env: &Env, token_id: &Address) {
+        let next_grant_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextGrantId)
+            .unwrap_or(0);
+        let mut liabilities = 0i128;
+
+        for grant_id in 0..next_grant_id {
+            let grant: Grant = match env.storage().persistent().get(&DataKey::Grant(grant_id)) {
+                Some(grant) => grant,
+                None => continue,
+            };
+            if grant.token != token_id.clone() || grant.status != GrantStatus::Active {
+                continue;
+            }
+
+            // Every index below next_term is settled; the remaining terms are liabilities.
+            let remaining_terms = grant
+                .terms_total
+                .checked_sub(grant.next_term)
+                .expect("grant next term exceeds total terms");
+            let grant_liability = grant
+                .term_amount
+                .checked_mul(i128::from(remaining_terms))
+                .expect("grant liability overflowed");
+            liabilities = liabilities
+                .checked_add(grant_liability)
+                .expect("escrow liability sum overflowed");
+        }
+
+        let balance =
+            token::TokenClient::new(env, token_id).balance(&env.current_contract_address());
+        assert_eq!(
+            balance, liabilities,
+            "escrow token balance does not match outstanding term liabilities"
+        );
     }
 
     fn pay(env: &Env, token_id: &Address, to: &Address, amount: i128) {
