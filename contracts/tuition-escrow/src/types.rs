@@ -109,6 +109,12 @@ pub enum DataKey {
     Term(u64, u32),
     /// Grant ids created for a beneficiary, in creation order.
     BeneficiaryGrants(Address),
+    /// (token, amount) of one term in a multi-token grant.
+    TermAsset(u64, u32),
+    /// Set for a grant created with per-term tokens. Its absence means every
+    /// term pays the grant's own token and amount, which lets a reader price
+    /// the whole grant without opening each term.
+    MultiToken(u64),
     /// Amount already claimed from a term by partial release.
     Claimed(u64, u32),
     NextTemplateId,

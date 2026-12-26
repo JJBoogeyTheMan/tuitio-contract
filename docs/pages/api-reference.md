@@ -644,7 +644,7 @@ Generated from `tuition_escrow.wasm`.
 
 | Summary | |
 |---|---|
-| Entrypoints | 23 |
+| Entrypoints | 24 |
 | Types | 6 |
 | Error enums | 1 |
 | Events | 12 |
@@ -773,6 +773,32 @@ Authorises: `sponsor`.
 | `institution` | `address` | — |
 | `token_id` | `address` | — |
 | `template_id` | `u64` | — |
+
+**Returns**
+
+Result&lt;`u64`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21)
+
+<a id="entry-tuition-escrow-create-multi-token-grant"></a>
+#### `tuition_escrow.create_multi_token_grant`
+
+```text
+create_multi_token_grant(sponsor: address, beneficiary: address, institution: address, tokens: Vec<address>, amounts: Vec<i128>) -> Result<u64, EscrowError>
+```
+
+Creates a grant in which term `i` holds `amounts[i]` of `tokens[i]`.
+The grant record shows the first term's token and amount.
+
+Authorises: `sponsor`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sponsor` | `address` | — |
+| `beneficiary` | `address` | — |
+| `institution` | `address` | — |
+| `tokens` | Vec&lt;`address`&gt; | — |
+| `amounts` | Vec&lt;`i128`&gt; | — |
 
 **Returns**
 
@@ -1276,6 +1302,8 @@ Terms settle strictly in order. A term moves
 | `Grant` | `u64` | Grant record by id. |
 | `Term` | (`u64`, `u32`) | Term record by (grant id, term index). |
 | `BeneficiaryGrants` | `address` | Grant ids created for a beneficiary, in creation order. |
+| `TermAsset` | (`u64`, `u32`) | (token, amount) of one term in a multi-token grant. |
+| `MultiToken` | `u64` | Set for a grant created with per-term tokens. Its absence means every<br>term pays the grant's own token and amount, which lets a reader price<br>the whole grant without opening each term. |
 | `Claimed` | (`u64`, `u32`) | Amount already claimed from a term by partial release. |
 | `NextTemplateId` | `()` | — |
 | `Template` | `u64` | (term_amount, terms_total) by template id. |
