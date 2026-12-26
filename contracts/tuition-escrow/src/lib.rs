@@ -731,7 +731,12 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
             }
         }
 
-        let remaining_terms = grant.terms_total - grant.next_term;
+        // `next_term` never exceeds `terms_total`, but guard the subtraction
+        // explicitly so a broken invariant fails as an error, not a wrap.
+        let remaining_terms = grant
+            .terms_total
+            .checked_sub(grant.next_term)
+            .ok_or(EscrowError::Overflow)?;
         let refund = grant
             .term_amount
             .checked_mul(i128::from(remaining_terms))
@@ -1292,17 +1297,24 @@ assert_eq!(escrow.next_grant_id(), 0);
     }
 
     /// Terms default to `Pending` rather than being written at creation, so a
-    /// 12-term grant costs one storage entry instead of thirteen.
+    /// 12-term grant costs one storage entry instead of thirteen. A stored
+    /// term is extended on read so long grants keep their settled terms alive.
     fn load_term(env: &Env, grant_id: u64, term_index: u32) -> Term {
-        env.storage()
-            .persistent()
-            .get(&DataKey::Term(grant_id, term_index))
-            .unwrap_or(Term {
+        let key = DataKey::Term(grant_id, term_index);
+        match env.storage().persistent().get::<_, Term>(&key) {
+            Some(term) => {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+                term
+            }
+            None => Term {
                 status: TermStatus::Pending,
                 attested_at: 0,
                 release_after: 0,
                 evidence_hash: None,
-            })
+            },
+        }
     }
 
     fn put_term(env: &Env, grant_id: u64, term_index: u32, term: &Term) {

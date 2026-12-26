@@ -83,6 +83,10 @@ assert_eq!(client.admin(), admin);
     /// Submits a self-registration. The record starts in [`InstitutionStatus::Pending`]
     /// and cannot receive tuition until the admin verifies it.
     ///
+    /// Re-registration is rejected with [`RegistryError::InstitutionExists`],
+    /// so a `Verified` or `Suspended` record cannot be reset to `Pending` by
+    /// calling this again under the same address.
+    ///
     /// Authorises: `caller`.
     #[cfg_attr(
         not(target_family = "wasm"),
