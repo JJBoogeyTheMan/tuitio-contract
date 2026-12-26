@@ -53,6 +53,9 @@ const INSTANCE_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 60;
 /// term read, a cross-contract call and a token transfer, so the cap keeps a
 /// batch inside the ledger's resource budget.
 const MAX_SWEEP: u32 = 20;
+/// Highest maximum batch size an admin may configure. Keeps every batched
+/// entrypoint within the ledger's resource budget.
+const MAX_BATCH_SIZE_CEILING: u32 = 100;
 /// Grants outlive the instance bump cadence; a multi-year degree is in scope.
 const ENTRY_TTL_THRESHOLD: u32 = DAY_IN_LEDGERS * 30;
 const ENTRY_TTL_EXTEND: u32 = DAY_IN_LEDGERS * 90;
@@ -109,6 +112,7 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
                 admin: admin.clone(),
                 registry: registry.clone(),
                 dispute_window,
+                max_batch_size: MAX_SWEEP,
             },
         );
         env.storage().instance().set(&DataKey::NextGrantId, &0u64);
@@ -471,7 +475,7 @@ assert_eq!(released, 1);
     )]
     pub fn sweep(env: Env, grant_ids: Vec<u64>) -> Result<u32, EscrowError> {
         let config = Self::config(&env)?;
-        if grant_ids.len() > MAX_SWEEP {
+        if grant_ids.len() > config.max_batch_size {
             return Err(EscrowError::BatchTooLarge);
         }
 
@@ -1087,7 +1091,7 @@ assert_eq!(escrow.settleable(&vec![&env, grant_id]), vec![&env, grant_id]);
     )]
     pub fn settleable(env: Env, grant_ids: Vec<u64>) -> Result<Vec<u64>, EscrowError> {
         let config = Self::config(&env)?;
-        if grant_ids.len() > MAX_SWEEP {
+        if grant_ids.len() > config.max_batch_size {
             return Err(EscrowError::BatchTooLarge);
         }
 
@@ -1212,6 +1216,28 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
     )]
     pub fn get_config(env: Env) -> Result<Config, EscrowError> {
         Self::config(&env)
+    }
+
+    /// Update the maximum batch size accepted by batched entrypoints.
+    ///
+    /// Only the escrow admin may call this. The value must be between 1 and
+    /// `MAX_BATCH_SIZE_CEILING` inclusive so a batch stays inside the ledger
+    /// resource budget.
+    pub fn set_max_batch_size(env: Env, max_batch_size: u32) -> Result<(), EscrowError> {
+        let mut config = Self::config(&env)?;
+        config.admin.require_auth();
+        if max_batch_size == 0 || max_batch_size > MAX_BATCH_SIZE_CEILING {
+            return Err(EscrowError::InvalidBatchSize);
+        }
+        config.max_batch_size = max_batch_size;
+        env.storage().instance().set(&DataKey::Config, &config);
+        Self::bump_instance(&env);
+        Ok(())
+    }
+
+    /// Current configured maximum batch size.
+    pub fn get_max_batch_size(env: Env) -> Result<u32, EscrowError> {
+        Ok(Self::config(&env)?.max_batch_size)
     }
 
     #[cfg_attr(

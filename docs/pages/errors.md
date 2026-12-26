@@ -31,6 +31,9 @@ than a contract error.
 | 16 | `SettlementInFlight` | `cancel_grant` was called while the next term is attested or disputed. | Wait for the sponsor or admin to settle the open term, then cancel the remainder. |
 | 17 | `InvalidDisputeWindow` | `initialize` received a zero `dispute_window`. | Deploy with a positive number of seconds. |
 | 18 | `BatchTooLarge` | `sweep` or `settleable` received more than 20 grant ids. | Chunk the ids into batches of at most 20. |
+| 19 | `InvalidEvidenceHash` | `attest_term` received an `evidence_hash` that was empty or longer than `MAX_EVIDENCE_HASH_LEN`. | Send a non-empty hash within the length limit, or omit it entirely. |
+| 20 | `TemplateNotFound` | A grant-template id was supplied that no template is stored under. | Create the template first, or read the stored ids before referencing one. |
+| 21 | `InvalidBatchSize` | `set_max_batch_size` received zero or a value above `MAX_BATCH_SIZE_CEILING`. | Choose a size between 1 and the ceiling so a batch stays inside the ledger resource budget. |
 
 ## `RegistryError` (`institution-registry`)
 
