@@ -38,7 +38,7 @@ Generated from `institution_registry.wasm`.
 
 | Summary | |
 |---|---|
-| Entrypoints | 17 |
+| Entrypoints | 18 |
 | Types | 4 |
 | Error enums | 1 |
 | Events | 9 |
@@ -422,6 +422,25 @@ Result&lt;`()`, [`RegistryError`](#errors-institution-registry-registryerror)&gt
 
 **Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
 
+<a id="entry-institution-registry-version"></a>
+#### `institution_registry.version`
+
+```text
+version() -> Result<string, RegistryError>
+```
+
+Semver version of the registry contract stored at initialization.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Result&lt;`string`, [`RegistryError`](#errors-institution-registry-registryerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-institution-registry-registryerror-1), [2 `NotInitialized`](#error-institution-registry-registryerror-2), [3 `NotAdmin`](#error-institution-registry-registryerror-3), [4 `InstitutionNotFound`](#error-institution-registry-registryerror-4), [5 `InstitutionExists`](#error-institution-registry-registryerror-5), [6 `InvalidStatus`](#error-institution-registry-registryerror-6), [7 `InvalidMetadata`](#error-institution-registry-registryerror-7), [8 `NoPendingAdmin`](#error-institution-registry-registryerror-8)
+
 <a id="types-institution-registry"></a>
 ### Types
 
@@ -472,6 +491,7 @@ registry admin can move an institution to `Verified`, and only a
 | Variant | Payload | Description |
 |---|---|---|
 | `Admin` | `()` | Registry administrator address. |
+| `Version` | `()` | Semver version stored at initialization so it survives upgrades. |
 | `PendingAdmin` | `()` | Address invited to take over administration, pending its acceptance. |
 | `Institution` | `address` | Institution record, keyed by the institution's controlling address. |
 | `Count` | `()` | Monotonic count of registered institutions. |
@@ -624,7 +644,7 @@ Generated from `tuition_escrow.wasm`.
 
 | Summary | |
 |---|---|
-| Entrypoints | 22 |
+| Entrypoints | 23 |
 | Types | 6 |
 | Error enums | 1 |
 | Events | 12 |
@@ -1146,6 +1166,25 @@ Result&lt;`u32`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
 
 **Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21)
 
+<a id="entry-tuition-escrow-version"></a>
+#### `tuition_escrow.version`
+
+```text
+version() -> Result<string, EscrowError>
+```
+
+Semver version of the escrow contract stored at initialization.
+
+| Parameter | Type | Description |
+|---|---|---|
+| — | — | No parameters. |
+
+**Returns**
+
+Result&lt;`string`, [`EscrowError`](#errors-tuition-escrow-escrowerror)&gt;
+
+**Errors** — [1 `AlreadyInitialized`](#error-tuition-escrow-escrowerror-1), [2 `NotInitialized`](#error-tuition-escrow-escrowerror-2), [3 `GrantNotFound`](#error-tuition-escrow-escrowerror-3), [4 `TermNotFound`](#error-tuition-escrow-escrowerror-4), [5 `InstitutionNotVerified`](#error-tuition-escrow-escrowerror-5), [6 `InvalidAmount`](#error-tuition-escrow-escrowerror-6), [7 `InvalidTermCount`](#error-tuition-escrow-escrowerror-7), [8 `GrantNotActive`](#error-tuition-escrow-escrowerror-8), [9 `TermNotPending`](#error-tuition-escrow-escrowerror-9), [10 `TermNotAttested`](#error-tuition-escrow-escrowerror-10), [11 `TermNotDisputed`](#error-tuition-escrow-escrowerror-11), [12 `OutOfOrderTerm`](#error-tuition-escrow-escrowerror-12), [13 `DisputeWindowOpen`](#error-tuition-escrow-escrowerror-13), [14 `DisputeWindowClosed`](#error-tuition-escrow-escrowerror-14), [15 `Overflow`](#error-tuition-escrow-escrowerror-15), [16 `SettlementInFlight`](#error-tuition-escrow-escrowerror-16), [17 `InvalidDisputeWindow`](#error-tuition-escrow-escrowerror-17), [18 `BatchTooLarge`](#error-tuition-escrow-escrowerror-18), [19 `InvalidEvidenceHash`](#error-tuition-escrow-escrowerror-19), [20 `TemplateNotFound`](#error-tuition-escrow-escrowerror-20), [21 `InvalidBatchSize`](#error-tuition-escrow-escrowerror-21)
+
 <a id="types-tuition-escrow"></a>
 ### Types
 
@@ -1232,6 +1271,7 @@ Terms settle strictly in order. A term moves
 | Variant | Payload | Description |
 |---|---|---|
 | `Config` | `()` | — |
+| `Version` | `()` | Semver version stored at initialization so it survives upgrades. |
 | `NextGrantId` | `()` | Next grant id to allocate. |
 | `Grant` | `u64` | Grant record by id. |
 | `Term` | (`u64`, `u32`) | Term record by (grant id, term index). |

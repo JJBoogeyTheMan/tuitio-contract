@@ -39,10 +39,14 @@ mod privilege_test;
 mod property_test;
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod version_test;
 
 pub use errors::EscrowError;
 pub use registry::{RegistryClient, RegistryInterface};
-pub use types::{Config, DataKey, Grant, GrantStatus, Term, TermStatus, MAX_EVIDENCE_HASH_LEN};
+pub use types::{
+    Config, DataKey, Grant, GrantStatus, Term, TermStatus, CONTRACT_VERSION, MAX_EVIDENCE_HASH_LEN,
+};
 
 use soroban_sdk::{contract, contractimpl, token, Address, Env, String, Vec};
 
@@ -116,6 +120,9 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
             },
         );
         env.storage().instance().set(&DataKey::NextGrantId, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::Version, &String::from_str(&env, CONTRACT_VERSION));
         Self::bump_instance(&env);
 
         events::EscrowInitialized {
@@ -1295,6 +1302,14 @@ assert_eq!(escrow.get_config().dispute_window, 604_800);
     )]
     pub fn get_config(env: Env) -> Result<Config, EscrowError> {
         Self::config(&env)
+    }
+
+    /// Semver version of the escrow contract stored at initialization.
+    pub fn version(env: Env) -> Result<String, EscrowError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Version)
+            .ok_or(EscrowError::NotInitialized)
     }
 
     /// Update the maximum batch size accepted by batched entrypoints.

@@ -18,11 +18,13 @@ mod types;
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod version_test;
 
 pub use errors::RegistryError;
 pub use types::{
-    DataKey, Institution, InstitutionStatus, RegistryStats, COUNTRY_LEN, MAX_CONTACT_LEN,
-    MAX_NAME_LEN, MAX_PAGE,
+    DataKey, Institution, InstitutionStatus, RegistryStats, CONTRACT_VERSION, COUNTRY_LEN,
+    MAX_CONTACT_LEN, MAX_NAME_LEN, MAX_PAGE,
 };
 
 use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
@@ -70,6 +72,9 @@ assert_eq!(client.admin(), admin);
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Count, &0u32);
         env.storage().instance().set(&DataKey::VerifiedCount, &0u32);
+        env.storage()
+            .instance()
+            .set(&DataKey::Version, &String::from_str(&env, CONTRACT_VERSION));
         env.storage()
             .instance()
             .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND);
@@ -746,6 +751,14 @@ assert_eq!(client.pending_admin(), None);
     )]
     pub fn pending_admin(env: Env) -> Option<Address> {
         env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
+    /// Semver version of the registry contract stored at initialization.
+    pub fn version(env: Env) -> Result<String, RegistryError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Version)
+            .ok_or(RegistryError::NotInitialized)
     }
 
     // ----- internal helpers -------------------------------------------------
