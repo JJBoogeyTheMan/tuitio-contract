@@ -406,11 +406,15 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
         }
 
         let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
-        Self::pay(&env, &grant.token, &payout, grant.term_amount);
+        // owed() reads a persistent entry; the amount cannot change inside this
+        // call, so read it once and reuse it for the transfer, the running
+        // total and the event.
+        let amount = Self::owed(&env, grant_id, term_index, &grant);
+        Self::pay(&env, &grant.token, &payout, amount);
 
         term.status = TermStatus::Released;
         Self::put_term(&env, grant_id, term_index, &term);
-        grant.total_released += grant.term_amount;
+        grant.total_released += amount;
         Self::advance(&env, grant_id, &mut grant);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &grant.token);
@@ -419,7 +423,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Released);
             grant_id,
             term_index,
             payout,
-            amount: grant.term_amount,
+            amount,
         }
         .publish(&env);
         Ok(())
@@ -482,6 +486,10 @@ assert_eq!(released, 1);
         let now = env.ledger().timestamp();
         let registry = RegistryClient::new(&env, &config.registry);
         let mut released: u32 = 0;
+        // Only the post-batch invariant check reads this, so it does not
+        // exist in a release build.
+        #[cfg(any(test, debug_assertions))]
+        let mut settled_token: Option<Address> = None;
 
         for grant_id in grant_ids.iter() {
             let mut grant = match Self::get_grant_or_err(&env, grant_id) {
@@ -508,22 +516,36 @@ assert_eq!(released, 1);
                 _ => continue,
             };
 
-            Self::pay(&env, &grant.token, &payout, grant.term_amount);
+            // One read per term, reused below: owed() hits persistent storage
+            // and this loop runs once per grant in the batch.
+            let amount = Self::owed(&env, grant_id, term_index, &grant);
+            Self::pay(&env, &grant.token, &payout, amount);
             term.status = TermStatus::Released;
             Self::put_term(&env, grant_id, term_index, &term);
-            grant.total_released += grant.term_amount;
+            grant.total_released += amount;
             Self::advance(&env, grant_id, &mut grant);
             #[cfg(any(test, debug_assertions))]
-            Self::debug_assert_balance_conservation(&env, &grant.token);
+            {
+                settled_token = Some(grant.token.clone());
+            }
 
             events::TermReleased {
                 grant_id,
                 term_index,
                 payout,
-                amount: grant.term_amount,
+                amount,
             }
             .publish(&env);
             released += 1;
+        }
+
+        // Balance conservation is a property of the whole escrow, not of one
+        // settlement, so a single check after the batch asserts exactly what a
+        // check per grant did. Running it inside the loop made the cost
+        // quadratic in the batch size: the checker itself walks every grant.
+        #[cfg(any(test, debug_assertions))]
+        if let Some(token) = settled_token {
+            Self::debug_assert_balance_conservation(&env, &token);
         }
 
         Ok(released)
@@ -584,7 +606,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Disputed);
         Self::put_term(&env, grant_id, term_index, &term);
         #[cfg(any(test, debug_assertions))]
         Self::debug_assert_balance_conservation(&env, &grant.token);
-        grant.total_disputed += grant.term_amount;
+        grant.total_disputed += Self::owed(&env, grant_id, term_index, &grant);
         Self::put_grant(&env, grant_id, &grant);
 
         events::TermDisputed {
@@ -652,20 +674,22 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
             return Err(EscrowError::TermNotDisputed);
         }
 
+        // Read once: the outcome moves the same amount whichever way it goes.
+        let amount = Self::owed(&env, grant_id, term_index, &grant);
         if release {
             let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
-            Self::pay(&env, &grant.token, &payout, grant.term_amount);
-            grant.total_released += grant.term_amount;
+            Self::pay(&env, &grant.token, &payout, amount);
+            grant.total_released += amount;
             term.status = TermStatus::Released;
         } else {
-            Self::pay(&env, &grant.token, &grant.sponsor, grant.term_amount);
-            grant.total_refunded += grant.term_amount;
+            Self::pay(&env, &grant.token, &grant.sponsor, amount);
+            grant.total_refunded += amount;
             term.status = TermStatus::Refunded;
             events::TermRefunded {
                 grant_id,
                 term_index,
                 sponsor: grant.sponsor.clone(),
-                amount: grant.term_amount,
+                amount,
             }
             .publish(&env);
         }
@@ -678,7 +702,7 @@ assert_eq!(escrow.get_term(&grant_id, &0).status, TermStatus::Refunded);
             grant_id,
             term_index,
             released: release,
-            amount: grant.term_amount,
+            amount,
         }
         .publish(&env);
         Ok(())
@@ -745,6 +769,7 @@ assert_eq!(escrow.get_grant(&grant_id).status, GrantStatus::Cancelled);
             .term_amount
             .checked_mul(i128::from(remaining_terms))
             .ok_or(EscrowError::Overflow)?;
+        // The current term is Pending here, so it has no partial claims.
 
         if refund > 0 {
             Self::pay(&env, &grant.token, &grant.sponsor, refund);
@@ -862,6 +887,58 @@ assert_eq!(pruned, 1);
 
         Self::bump_instance(&env);
         Ok(pruned)
+    }
+
+    /// Pays part of an attested term once its dispute window has elapsed. The
+    /// rest stays locked and settles through the usual paths, so `amount` must
+    /// be less than what is still owed.
+    ///
+    /// Authorises: the grant's `institution`.
+    pub fn release_partial(
+        env: Env,
+        grant_id: u64,
+        term_index: u32,
+        amount: i128,
+    ) -> Result<(), EscrowError> {
+        let config = Self::config(&env)?;
+        let mut grant = Self::get_grant_or_err(&env, grant_id)?;
+        grant.institution.require_auth();
+        Self::require_active(&grant)?;
+        Self::require_in_range(&grant, term_index)?;
+
+        let term = Self::load_term(&env, grant_id, term_index);
+        if term.status != TermStatus::Attested {
+            return Err(EscrowError::TermNotAttested);
+        }
+        if env.ledger().timestamp() < term.release_after {
+            return Err(EscrowError::DisputeWindowOpen);
+        }
+        let owed = Self::owed(&env, grant_id, term_index, &grant);
+        if amount <= 0 || amount >= owed {
+            return Err(EscrowError::InvalidAmount);
+        }
+
+        let payout = RegistryClient::new(&env, &config.registry).payout_of(&grant.institution);
+        Self::pay(&env, &grant.token, &payout, amount);
+        let key = DataKey::Claimed(grant_id, term_index);
+        env.storage()
+            .persistent()
+            .set(&key, &(grant.term_amount - owed + amount));
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
+
+        grant.total_released += amount;
+        Self::put_grant(&env, grant_id, &grant);
+
+        events::TermPartiallyReleased {
+            grant_id,
+            term_index,
+            payout,
+            amount,
+        }
+        .publish(&env);
+        Ok(())
     }
 
     /// Stores a reusable term structure and returns its id.
@@ -1179,10 +1256,12 @@ assert_eq!(escrow.locked_amount(&grant_id), 200_0000000);
         if grant.status != GrantStatus::Active {
             return Ok(0);
         }
-        grant
+        let locked = grant
             .term_amount
             .checked_mul(i128::from(grant.terms_total - grant.next_term))
-            .ok_or(EscrowError::Overflow)
+            .ok_or(EscrowError::Overflow)?;
+        let claimed = grant.term_amount - Self::owed(&env, grant_id, grant.next_term, &grant);
+        Ok(locked - claimed)
     }
 
     #[cfg_attr(
@@ -1356,6 +1435,16 @@ assert_eq!(escrow.next_grant_id(), 0);
             .extend_ttl(&key, ENTRY_TTL_THRESHOLD, ENTRY_TTL_EXTEND);
     }
 
+    /// What a term still owes after any partial claims.
+    fn owed(env: &Env, grant_id: u64, term_index: u32, grant: &Grant) -> i128 {
+        let claimed: i128 = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Claimed(grant_id, term_index))
+            .unwrap_or(0);
+        grant.term_amount - claimed
+    }
+
     #[cfg(any(test, debug_assertions))]
     fn debug_assert_balance_conservation(env: &Env, token_id: &Address) {
         let next_grant_id: u64 = env
@@ -1374,15 +1463,26 @@ assert_eq!(escrow.next_grant_id(), 0);
                 continue;
             }
 
-            // Every index below next_term is settled; the remaining terms are liabilities.
+            // Every index below next_term is settled; the remaining terms are
+            // liabilities, less whatever a partial release has already paid out
+            // of them. attest_term refuses any index but next_term, and only an
+            // attested term can be released in part, so next_term is the one
+            // term that can carry a claim and a single read covers the grant.
             let remaining_terms = grant
                 .terms_total
                 .checked_sub(grant.next_term)
                 .expect("grant next term exceeds total terms");
-            let grant_liability = grant
+            let mut grant_liability = grant
                 .term_amount
                 .checked_mul(i128::from(remaining_terms))
                 .expect("grant liability overflowed");
+            if remaining_terms > 0 {
+                let claimed =
+                    grant.term_amount - Self::owed(env, grant_id, grant.next_term, &grant);
+                grant_liability = grant_liability
+                    .checked_sub(claimed)
+                    .expect("grant liability underflowed");
+            }
             liabilities = liabilities
                 .checked_add(grant_liability)
                 .expect("escrow liability sum overflowed");

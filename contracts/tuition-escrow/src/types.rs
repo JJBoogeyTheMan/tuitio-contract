@@ -104,6 +104,8 @@ pub enum DataKey {
     Term(u64, u32),
     /// Grant ids created for a beneficiary, in creation order.
     BeneficiaryGrants(Address),
+    /// Amount already claimed from a term by partial release.
+    Claimed(u64, u32),
     NextTemplateId,
     /// (term_amount, terms_total) by template id.
     Template(u64),

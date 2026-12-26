@@ -10,9 +10,9 @@
     },
     "tuition_escrow": {
       "artifact": "tuition_escrow.wasm",
-      "budget_bytes": 30720,
-      "baseline_bytes": 28063,
-      "notes": "30 KiB. Baseline re-measured on main with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained invariant assertions, pruning and benchmark-backed views; roughly 9% headroom."
+      "budget_bytes": 35840,
+      "baseline_bytes": 32517,
+      "notes": "35 KiB. Baseline re-measured on this PR with Rust 1.96.0 and Stellar CLI 27.0.0 after the escrow gained partial term release: a release_partial entrypoint, the Claimed storage key, the owed() helper that every settlement path now routes through, and the TermPartiallyReleased event. That is 4,454 B over the previous baseline; roughly 9% headroom is kept, matching the registry's."
     }
   }
 }
